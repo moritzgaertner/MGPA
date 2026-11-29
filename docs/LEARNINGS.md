@@ -271,3 +271,28 @@ In an end-to-end test, "weight 82.4 and habits reading, vitamins" failed: Claude
 calls at once, the framework executed them concurrently, and both used the same database session
 from different threads. I reproduced it with a fake model in a test, then serialized database access
 per chat turn with an asyncio lock — the test fails without the fix and passes with it.
+
+## Bugfixes from daily use (2026-11-29)
+
+**Fixed:** Claude re-proposed workouts that were already saved; substitute exercises triggered
+follow-up questions; the progress charts were empty; the chat on the phone opened zoomed in.
+
+**Learned**
+- *The model only knows what is in its context* — we stored only the answer text, not the tool calls
+  or what the user did with the proposal card. An old "BP 77, Skull 35" therefore looked unhandled.
+  Fix: each stored answer is sent back with an app note per proposal (confirmed / discarded / open);
+  the rolling summary sees the same notes.
+- *Prompt rules vs. data* — "never derive the focus from the weekday" is now also enforced in code:
+  the focus comes from the logged exercises (or an explicit `focus` argument), not from the prompt.
+- *Off-plan exercises* — a substitute is created on confirm as an inactive exercise: same table, same
+  history and lookup, but the plan and briefing never suggest it. No new table, no migration.
+- *Library major versions* — Recharts 3 renders nothing without a size; Chakra's `Chart.Root` is just
+  a box, so charts need the `responsive` prop. Visible only in the browser, not in tsc or lint.
+- *Mobile Safari* — text fields below 16px make iOS zoom in on focus. Touch screens get 16px fields.
+- *Tests sharing one DB session* — the identity map kept an old message list; real requests get a
+  fresh session. `db.expire_all()` in the test mirrors production.
+
+**Interview: "How do you keep an LLM agent from repeating actions?"**
+Make the state of side effects part of the context. Our agent only proposes writes; the user confirms
+in the UI. We now feed the confirmation status back into the history, so the model sees "confirmed —
+done" instead of guessing from its own earlier text, and the write path stays deterministic.
