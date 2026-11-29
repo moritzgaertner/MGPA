@@ -12,6 +12,14 @@
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="MGPA" />
     <title>MGPA</title>
+    <style>
+      /* iOS Safari zooms into any text field with a font below 16px when it gets focus, and
+         stays zoomed (the "chat opens a bit too big" bug). Touch screens get 16px fields.
+         Unlayered CSS wins over Chakra's layered styles, so no !important is needed. */
+      @media (pointer: coarse) {
+        input, textarea, select { font-size: 16px; }
+      }
+    </style>
   </head>
   <body>
     <div id="root"></div>

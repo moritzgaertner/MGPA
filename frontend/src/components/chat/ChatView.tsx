@@ -44,13 +44,16 @@ export function ChatView({ conversationId }: ChatViewProps) {
 
   const [pending, setPending] = useState<PendingTurn | null>(null)
   const abortRef = useRef<AbortController | null>(null)
-  const bottomRef = useRef<HTMLDivElement>(null)
+  const scrollerRef = useRef<HTMLDivElement>(null)
 
   const messages = conversation.data?.messages ?? []
 
-  // Keep the newest text in view while messages arrive.
+  // Keep the newest text in view while messages arrive. Scroll only the message list itself:
+  // scrollIntoView would also scroll every scrollable parent (page, body), which on phones
+  // shifted the whole app a bit when a chat opened.
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ block: 'end' })
+    const scroller = scrollerRef.current
+    if (scroller) scroller.scrollTop = scroller.scrollHeight
   }, [messages.length, pending?.answer])
 
   // Leaving the page cancels a running answer (the server then stops calling Claude).
@@ -122,7 +125,7 @@ export function ChatView({ conversationId }: ChatViewProps) {
 
   return (
     <Flex direction="column" h="full">
-      <Box flex="1" overflowY="auto" px="4">
+      <Box ref={scrollerRef} flex="1" overflowY="auto" overscrollBehavior="contain" px="4">
         <Stack maxW="3xl" mx="auto" py="6" gap="6">
           {conversation.isLoading && <Spinner mx="auto" />}
           {isEmpty && !conversation.isLoading && (
@@ -145,7 +148,6 @@ export function ChatView({ conversationId }: ChatViewProps) {
               />
             </>
           )}
-          <div ref={bottomRef} />
         </Stack>
       </Box>
 
