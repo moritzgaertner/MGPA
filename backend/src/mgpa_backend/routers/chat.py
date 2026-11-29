@@ -82,7 +82,10 @@ def start_chat_turn(body: ChatRequest, db: DbSession) -> ChatTurn:
         db.add(conversation)
     else:
         found = db.get(
-            Conversation, body.conversation_id, options=[selectinload(Conversation.messages)]
+            Conversation,
+            body.conversation_id,
+            # Load the proposals too: their status goes into the history (agent.message_text).
+            options=[selectinload(Conversation.messages).selectinload(Message.actions)],
         )
         if found is None:
             raise HTTPException(status.HTTP_404_NOT_FOUND, "Conversation not found")

@@ -25,6 +25,7 @@ from mgpa_backend.models import (
     TrainingEntry,
     TrainingSession,
 )
+from mgpa_backend.textutil import normalize
 from mgpa_backend.tracking import service as tracking
 
 
@@ -42,8 +43,10 @@ class NoteProposal(BaseModel):
 
 
 class TrainingEntryProposal(BaseModel):
-    exercise_id: int
-    exercise: str  # name at proposal time, for the card
+    # None = an exercise outside the plan that doesn't exist yet (e.g. a substitute because the
+    # usual machine was taken). It is created on confirm, off-plan, under the name `exercise`.
+    exercise_id: int | None
+    exercise: str = Field(min_length=1, max_length=100)  # name at proposal time, for the card
     unit: str = "kg"
     weight: float = Field(ge=0, le=1_000)
     sets: int = Field(ge=1, le=20)
@@ -106,21 +109,49 @@ def _log_training(db: Session, payload: TrainingLogProposal) -> tuple[int, str]:
     elif payload.notes:
         session.notes = f"{session.notes}\n{payload.notes}" if session.notes else payload.notes
     start = len(session.entries)
+    created: list[str] = []
     for offset, entry in enumerate(payload.entries):
-        db.get_one(Exercise, entry.exercise_id)  # still exists?
+        if entry.exercise_id is None:
+            exercise = _off_plan_exercise(db, entry, payload.focus)
+            if exercise.id is None:  # not flushed yet = created just now
+                created.append(exercise.name)
+        else:
+            exercise = db.get_one(Exercise, entry.exercise_id)  # still exists?
         session.entries.append(
             TrainingEntry(
-                exercise_id=entry.exercise_id,
+                exercise=exercise,
                 position=start + offset,
                 weight=entry.weight,
                 sets=entry.sets,
             )
         )
     db.flush()
+    new_note = f"; new off-plan exercise: {', '.join(created)}" if created else ""
     return session.id, (
         f"Training {payload.focus} on {payload.date:%d.%m.%Y} saved "
-        f"({len(payload.entries)} exercises)"
+        f"({len(payload.entries)} exercises{new_note})"
     )
+
+
+def _off_plan_exercise(db: Session, entry: TrainingEntryProposal, focus: str) -> Exercise:
+    """The exercise for a name that wasn't known at proposal time: reuse one with that name
+    (maybe created since), otherwise add it as inactive = not in the plan. The briefing never
+    suggests it, but its weights are stored and can be looked up like any other exercise."""
+    key = normalize(entry.exercise)
+    for exercise in db.scalars(select(Exercise)):
+        if key in {normalize(name) for name in [exercise.name, *exercise.aliases]}:
+            return exercise
+    exercise = Exercise(
+        name=entry.exercise.strip(),
+        focus=focus,
+        unit=entry.unit,
+        default_sets=entry.sets,
+        is_active=False,
+        settings={},
+        aliases=[],
+    )
+    db.add(exercise)
+    return exercise
 
 
 def format_settings(settings: dict[str, str]) -> str:
@@ -165,7 +196,10 @@ REGISTRY: dict[str, ActionType] = {
     ),
     "log_training": ActionType(
         payload_model=TrainingLogProposal,
-        label=lambda p: f"Log training {p.focus} · {p.date:%d.%m.%Y} ({len(p.entries)} exercises)",
+        label=lambda p: (
+            f"Log training {p.focus} · {p.date:%d.%m.%Y} ({len(p.entries)} exercises)"
+            + (" incl. new exercise" if any(e.exercise_id is None for e in p.entries) else "")
+        ),
         execute=_log_training,
     ),
     "update_machine_settings": ActionType(

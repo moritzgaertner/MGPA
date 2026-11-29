@@ -166,6 +166,34 @@ def delete_session(session_id: int, db: DbSession) -> None:
     db.commit()
 
 
+class ExerciseWithHistory(BaseModel):
+    id: int
+    name: str
+    focus: str
+    unit: str
+    in_plan: bool
+    entries: int
+
+
+@router.get("/exercises")
+def list_exercises_with_history(db: DbSession) -> list[ExerciseWithHistory]:
+    """Every exercise with at least one entry — plan exercises first (in plan order), then
+    off-plan ones — for choosing an exercise in the progress chart."""
+    count = func.count(TrainingEntry.id)
+    rows = db.execute(
+        select(Exercise, count)
+        .join(TrainingEntry)
+        .group_by(Exercise.id)
+        .order_by(Exercise.focus, Exercise.is_active.desc(), Exercise.position, Exercise.name)
+    ).all()
+    return [
+        ExerciseWithHistory(
+            id=e.id, name=e.name, focus=e.focus, unit=e.unit, in_plan=e.is_active, entries=n
+        )
+        for e, n in rows
+    ]
+
+
 @router.get("/exercises/{exercise_id}/history")
 def get_history(exercise_id: int, db: DbSession) -> list[HistoryPoint]:
     """All entries of one exercise, oldest first (for a progress chart)."""

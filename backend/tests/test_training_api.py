@@ -75,3 +75,11 @@ def test_monthly_counts(client: TestClient) -> None:
     months = {m["month"]: m["sessions"] for m in client.get("/training/stats/monthly").json()}
 
     assert months["2026-03"] >= 3
+
+
+def test_exercises_with_history_for_the_progress_chart(client: TestClient) -> None:
+    exercises = client.get("/training/exercises").json()
+
+    press = next(e for e in exercises if e["name"] == "Test Press")
+    assert (press["focus"], press["in_plan"], press["entries"]) == ("Pushday", True, 2)
+    assert all(e["entries"] > 0 for e in exercises)  # only exercises that have data

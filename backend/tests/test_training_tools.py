@@ -189,3 +189,90 @@ def test_model_knows_todays_date(client: TestClient) -> None:
         client.post("/chat", json={"message": "hi"})
 
     assert "Today is" in seen[0]
+
+
+def test_off_plan_exercise_is_logged_and_stored_outside_the_plan(
+    client: TestClient, db: Session
+) -> None:
+    substitute = {"exercise": "Test  Machine Press", "weight": 40, "new_exercise": True}
+    action = proposal(
+        run(
+            client,
+            "propose_training_log",
+            {"date": "2026-03-15", "entries": [{"exercise": "TP", "weight": 65}, substitute]},
+        )
+    )
+    payload = action["payload"]
+    assert isinstance(payload, dict)
+    assert payload["focus"] == "Pushday"  # from the known exercise
+    assert payload["entries"][1] == {
+        "exercise_id": None,
+        "exercise": "Test Machine Press",  # spaces tidied
+        "unit": "kg",
+        "weight": 40.0,
+        "sets": 3,
+    }
+    assert str(action["label"]).endswith("incl. new exercise")
+
+    confirm(client, action)
+    db.expire_all()
+    created = db.query(Exercise).filter_by(name="Test Machine Press").one()
+    assert (created.focus, created.is_active) == ("Pushday", False)
+
+    # Next time the name is known: no flag needed, same exercise, its weight can be looked up.
+    feedback.clear()
+    again = proposal(
+        run(
+            client,
+            "propose_training_log",
+            {"entries": [{"exercise": "test machine press", "weight": 42.5}]},
+        )
+    )
+    assert isinstance(again["payload"], dict)
+    assert again["payload"]["entries"][0]["exercise_id"] == created.id
+
+    # The briefing never suggests it as a plan step, only mentions it as a substitute.
+    feedback.clear()
+    run(client, "training_briefing", {"focus": "Pushday"})
+    briefing = next(f for f in feedback if "Plan Pushday" in f)
+    plan_lines = [line for line in briefing.splitlines() if line[:1].isdigit()]
+    assert not any("Test Machine Press" in line for line in plan_lines)
+    assert "Off-plan substitutes done before" in briefing and "Test Machine Press 40 kg" in briefing
+
+
+def test_only_new_exercises_need_a_focus(client: TestClient) -> None:
+    new = {"exercise": "Test Cable Fly", "weight": 20, "new_exercise": True}
+    events = run(
+        client,
+        "propose_training_log",
+        {"entries": [new]},
+        {"entries": [new], "focus": "pushday"},
+    )
+
+    assert any("focus is unclear" in f for f in feedback)
+    payload = proposal(events)["payload"]
+    assert isinstance(payload, dict) and payload["focus"] == "Pushday"
+
+
+def test_history_tells_the_model_which_proposals_were_confirmed(
+    client: TestClient, db: Session
+) -> None:
+    events = run(client, "propose_training_log", {"entries": [{"exercise": "TP", "weight": 65}]})
+    first = proposal(events)
+    confirm(client, first)
+    conversation_id = next(data["conversation_id"] for name, data in events if name == "start")
+    db.expire_all()  # tests share one session; a real request starts with a fresh one
+    seen: list[ModelMessage] = []
+
+    async def stream(messages: list[ModelMessage], info: AgentInfo) -> AsyncIterator[str]:
+        seen.extend(messages)
+        yield "ok"
+
+    with get_agent().override(model=FunctionModel(stream_function=stream)):
+        client.post("/chat", json={"message": "next", "conversation_id": conversation_id})
+
+    history = "\n".join(
+        str(part.content) for m in seen for part in m.parts if hasattr(part, "content")
+    )
+    assert f"Proposal #{first['id']} Log training Pushday" in history
+    assert "CONFIRMED by the user and saved" in history

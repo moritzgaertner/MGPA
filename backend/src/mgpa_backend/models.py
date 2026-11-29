@@ -275,7 +275,8 @@ class Exercise(TimestampMixin, Base):
     caution: Mapped[str | None] = mapped_column(Text)
     # Abbreviations the user types, e.g. ["BP", "Brust Presse"].
     aliases: Mapped[list[str]] = mapped_column(JSONB, default=list, server_default="[]")
-    # Inactive = no longer in the plan, kept for history.
+    # Inactive = not in the plan: dropped from it, or an off-plan substitute logged from the chat
+    # (e.g. "Schulterdrücken Maschine" when the usual machine was taken). Kept for history.
     is_active: Mapped[bool] = mapped_column(default=True, server_default=true())
 
 

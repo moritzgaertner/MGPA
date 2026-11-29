@@ -130,6 +130,22 @@ def training_overview(db: Session, focus: str) -> str:
             details.append(f"usually {exercise.default_sets} sets")
         suffix = f" ({'; '.join(details)})" if details else ""
         lines.append(f"{number}. {exercise.name}: {amount}{suffix}")
+
+    # Substitutes done before (not in the plan): only for reference, never to suggest.
+    off_plan = db.scalars(
+        select(Exercise)
+        .where(Exercise.focus == match, Exercise.is_active.is_(False))
+        .order_by(Exercise.name)
+    ).all()
+    alternatives = [
+        f"{e.name} {format_amount(v.weight, v.sets, e.unit)} ({v.date:%d.%m.%Y})"
+        for e in off_plan
+        if (v := last.get(e.id))
+    ]
+    if alternatives:
+        lines.append(
+            "Off-plan substitutes done before (don't suggest them): " + "; ".join(alternatives)
+        )
     return "\n".join(lines)
 
 

@@ -112,7 +112,9 @@ def test_overview_shows_last_values_settings_and_skipped(db: Session) -> None:
     assert (
         "2. Test Raise: 10 kg × 3 (from 01.03.2026, skipped last time; ⚠️ Schulter schonen)" in text
     )
-    assert "Old Fly" not in text  # inactive
+    # Inactive = not in the plan: never a numbered step, only mentioned as a past substitute.
+    assert not any("Old Fly" in line for line in text.splitlines() if line[:1].isdigit())
+    assert "Off-plan substitutes done before (don't suggest them): Old Fly 12 kg × 3" in text
 
 
 def test_overview_without_focus_lists_focuses(db: Session) -> None:

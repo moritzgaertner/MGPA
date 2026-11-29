@@ -16,7 +16,7 @@ from pydantic_ai.models.anthropic import AnthropicModelSettings
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from mgpa_backend.agent import make_claude_model
+from mgpa_backend.agent import make_claude_model, message_text
 from mgpa_backend.config import get_settings
 from mgpa_backend.models import Conversation, Message, MessageRole
 from mgpa_backend.observability import traced
@@ -30,6 +30,8 @@ Return ONE updated summary that replaces the previous one.
 
 Keep: facts about the user, decisions, numbers and dates, agreed next steps, open questions,
 and preferences on how the assistant should answer. Drop small talk and repetition.
+Proposals the app marks as confirmed or discarded are finished: record them as done (e.g.
+"Training Brust 27.11. logged"), never as something still to do.
 Write in the language of the conversation, as compact bullet points, at most ~300 words.
 Return only the summary, no preamble.\
 """
@@ -64,7 +66,7 @@ def fold_cutoff(messages: Sequence[Message], keep: int) -> int:
 
 def format_transcript(messages: Sequence[Message]) -> str:
     speaker = {MessageRole.USER: "User", MessageRole.ASSISTANT: "Assistant"}
-    return "\n\n".join(f"{speaker[m.role]}: {m.content}" for m in messages)
+    return "\n\n".join(f"{speaker[m.role]}: {message_text(m)}" for m in messages)
 
 
 @dataclass

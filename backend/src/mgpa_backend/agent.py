@@ -29,7 +29,7 @@ from mgpa_backend.actions import NoteProposal
 from mgpa_backend.config import get_settings
 from mgpa_backend.knowledge.embeddings import EmbeddingsNotConfiguredError
 from mgpa_backend.knowledge.search import SearchHit
-from mgpa_backend.models import Action, Message, MessageRole, Note
+from mgpa_backend.models import Action, ActionStatus, Message, MessageRole, Note
 from mgpa_backend.tracking import service as tracking_service
 from mgpa_backend.tracking import tools as tracking_tools
 from mgpa_backend.training import service as training_service
@@ -69,7 +69,16 @@ something is saved — say it is ready to confirm. Use `find_notes` to look up s
 
 Training: the user logs workouts in short form, e.g. "BP 77, Skull 35, KB 15" (weights in kg; \
 abbreviations are resolved by the tools; sets default to the exercise's usual number). Log them \
-with `propose_training_log` (date defaults to today; resolve "gestern" etc. yourself). For \
+with `propose_training_log` (date defaults to today; resolve "gestern" etc. yourself). Log ONLY \
+what the user's latest message reports. Earlier answers carry an app note with the status of \
+their proposals: confirmed or discarded ones are finished — never propose them again, and \
+don't re-log or "complete" an earlier workout unless the user explicitly asks. The focus \
+(Brust/Rücken/Beine) follows from the logged exercises, never from the weekday; a weekly \
+schedule (e.g. in a pinned note) is only a hint for "what's on today". If the user did an \
+exercise that isn't in the plan (e.g. a substitute because a machine was taken), log it anyway \
+with new_exercise=true and a clean canonical German name like "Schulterdrücken Maschine" — \
+don't ask. Off-plan exercises are never suggested in briefings, but `exercise_history` finds \
+them. For \
 "Briefing Brust", "heute Rücken", "heute Beine" or "what did I do last time" use \
 `training_briefing` and present EVERY exercise in plan order with its last weight × sets and \
 ALL machine settings (e.g. "Sitz 4 · Knie 3"), plus warnings — as a compact list. For progress \
@@ -246,6 +255,7 @@ def get_agent() -> Agent[ChatContext, str]:
         entries: list[TrainingEntryInput],
         date: str | None = None,
         notes: str | None = None,
+        focus: str | None = None,
     ) -> str:
         """Propose logging a workout. Nothing is saved until the user confirms it in the app.
 
@@ -253,6 +263,8 @@ def get_agent() -> Agent[ChatContext, str]:
             entries: The exercises with weight (and sets only if the user gave them).
             date: Workout date as YYYY-MM-DD; omit for today.
             notes: Optional remarks, e.g. "aborted after butterfly" or "shoulder hurt".
+            focus: Only if the exercises alone don't make it clear (e.g. all of them are new);
+                otherwise omit — it is derived from the exercises.
         """
         db = ctx.deps.db
         if db is None:
@@ -260,7 +272,7 @@ def get_agent() -> Agent[ChatContext, str]:
         try:
             day = training_tools.parse_day(date)
             payload = await ctx.deps.in_db(
-                training_tools.build_training_proposal, db, entries, day, notes
+                training_tools.build_training_proposal, db, entries, day, notes, focus
             )
         except (ValueError, ValidationError) as error:  # incl. UnknownExerciseError
             raise ModelRetry(str(error)) from error
@@ -388,6 +400,34 @@ async def run_knowledge_search(search: KnowledgeSearch | None, query: str) -> st
     )
 
 
+# Marks the status lines the app appends to stored answers (see `message_text`).
+APP_NOTE = "[App note — not written by the assistant]"
+
+_STATUS_TEXT = {
+    ActionStatus.CONFIRMED: "CONFIRMED by the user and saved — done",
+    ActionStatus.REJECTED: "DISCARDED by the user — done, nothing saved",
+    ActionStatus.PROPOSED: "still open, the card is waiting for the user's decision",
+}
+
+
+def message_text(message: Message) -> str:
+    """A stored message as Claude sees it in the history.
+
+    Only the text of an answer is stored, not the tool calls behind it. Without the proposals'
+    status, an old "BP 77, Skull 35" looks unhandled and Claude would propose it again — so each
+    answer that made proposals gets a short status note (confirmed / discarded / open).
+    """
+    if message.role != MessageRole.ASSISTANT or not message.actions:
+        return message.content
+    lines = []
+    for action in message.actions:
+        line = f"- Proposal #{action.id} {action.label}: {_STATUS_TEXT[action.status]}"
+        if action.result_summary:
+            line += f" ({action.result_summary})"
+        lines.append(line)
+    return f"{message.content}\n\n{APP_NOTE}\n" + "\n".join(lines)
+
+
 def to_model_history(messages: Sequence[Message]) -> list[ModelMessage]:
     """Translate our stored messages into the format Pydantic AI sends to Claude as history."""
     history: list[ModelMessage] = []
@@ -395,5 +435,5 @@ def to_model_history(messages: Sequence[Message]) -> list[ModelMessage]:
         if message.role == MessageRole.USER:
             history.append(ModelRequest(parts=[UserPromptPart(content=message.content)]))
         else:
-            history.append(ModelResponse(parts=[TextPart(content=message.content)]))
+            history.append(ModelResponse(parts=[TextPart(content=message_text(message))]))
     return history
