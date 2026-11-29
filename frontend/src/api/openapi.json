@@ -946,6 +946,32 @@
         }
       }
     },
+    "/training/exercises": {
+      "get": {
+        "tags": [
+          "training"
+        ],
+        "summary": "List Exercises With History",
+        "description": "Every exercise with at least one entry — plan exercises first (in plan order), then\noff-plan ones — for choosing an exercise in the progress chart.",
+        "operationId": "list_exercises_with_history_training_exercises_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ExerciseWithHistory"
+                  },
+                  "type": "array",
+                  "title": "Response List Exercises With History Training Exercises Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/training/exercises/{exercise_id}/history": {
       "get": {
         "tags": [
@@ -2029,6 +2055,44 @@
         "type": "object",
         "title": "ExerciseUpdate",
         "description": "Direct edit from the UI; only the fields that are sent change."
+      },
+      "ExerciseWithHistory": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "focus": {
+            "type": "string",
+            "title": "Focus"
+          },
+          "unit": {
+            "type": "string",
+            "title": "Unit"
+          },
+          "in_plan": {
+            "type": "boolean",
+            "title": "In Plan"
+          },
+          "entries": {
+            "type": "integer",
+            "title": "Entries"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "focus",
+          "unit",
+          "in_plan",
+          "entries"
+        ],
+        "title": "ExerciseWithHistory"
       },
       "FocusPlanRead": {
         "properties": {

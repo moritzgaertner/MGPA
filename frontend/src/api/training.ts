@@ -29,6 +29,16 @@ export function useTrainingSessions() {
   })
 }
 
+export type ExerciseWithHistory = components['schemas']['ExerciseWithHistory']
+
+/** Every exercise that has at least one entry (plan + off-plan), for the progress chart. */
+export function useExercisesWithHistory() {
+  return useQuery({
+    queryKey: [...trainingKeys.all, 'exercises'] as const,
+    queryFn: async () => unwrap(await api.GET('/training/exercises')),
+  })
+}
+
 export function useExerciseHistory(exerciseId: number | undefined) {
   return useQuery({
     queryKey: trainingKeys.history(exerciseId ?? 0),

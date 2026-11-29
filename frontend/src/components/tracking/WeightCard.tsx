@@ -141,7 +141,7 @@ function WeightChart({ weights }: { weights: WeightPoint[] }) {
   return (
     <Stack>
       <Chart.Root maxH="2xs" chart={chart}>
-        <LineChart data={chart.data} margin={{ left: -10, right: 10 }}>
+        <LineChart responsive data={chart.data} margin={{ left: -10, right: 10 }}>
           <CartesianGrid stroke={chart.color('border')} vertical={false} />
           <XAxis dataKey={chart.key('day')} stroke={chart.color('border')} tickLine={false} />
           <YAxis stroke={chart.color('border')} tickLine={false} domain={['dataMin - 1', 'dataMax + 1']} />

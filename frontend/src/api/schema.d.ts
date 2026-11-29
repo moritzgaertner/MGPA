@@ -337,6 +337,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/training/exercises": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Exercises With History
+         * @description Every exercise with at least one entry — plan exercises first (in plan order), then
+         *     off-plan ones — for choosing an exercise in the progress chart.
+         */
+        get: operations["list_exercises_with_history_training_exercises_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/training/exercises/{exercise_id}/history": {
         parameters: {
             query?: never;
@@ -751,6 +772,21 @@ export interface components {
             } | null;
             /** Caution */
             caution?: string | null;
+        };
+        /** ExerciseWithHistory */
+        ExerciseWithHistory: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            /** Focus */
+            focus: string;
+            /** Unit */
+            unit: string;
+            /** In Plan */
+            in_plan: boolean;
+            /** Entries */
+            entries: number;
         };
         /** FocusPlanRead */
         FocusPlanRead: {
@@ -1703,6 +1739,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_exercises_with_history_training_exercises_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExerciseWithHistory"][];
                 };
             };
         };

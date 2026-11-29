@@ -20,12 +20,26 @@ function PayloadPreview({ action }: ActionCardProps) {
     )
   }
   if (action.kind === 'log_training') {
-    const entries = (payload.entries ?? []) as { exercise: string; weight: number; sets: number; unit: string }[]
+    const entries = (payload.entries ?? []) as {
+      exercise_id: number | null
+      exercise: string
+      weight: number
+      sets: number
+      unit: string
+    }[]
     return (
       <Stack gap="0.5" fontSize="sm">
         {entries.map((entry, index) => (
           <HStack key={index} justify="space-between">
-            <Text>{entry.exercise}</Text>
+            <HStack gap="1.5">
+              <Text>{entry.exercise}</Text>
+              {/* Not in the plan yet: created as an off-plan exercise on confirm. */}
+              {entry.exercise_id === null && (
+                <Badge size="xs" variant="subtle" colorPalette="teal">
+                  new
+                </Badge>
+              )}
+            </HStack>
             <Text color="fg.muted">{formatAmount(entry.weight, entry.sets, entry.unit)}</Text>
           </HStack>
         ))}
